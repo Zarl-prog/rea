@@ -49,6 +49,17 @@ const probeOperations = async (path: string): Promise<string[]> =>
   (await nextProbes(path)).map(({ operation }) => operation);
 
 describe("directory inspection probes", () => {
+  it("proposes Python bytecode inspection for a directory pyc member", async () => {
+    const root = await createTestTempDirectory("rea-artifact-pyc-");
+    const pyc = Buffer.alloc(17);
+    pyc.writeUInt16LE(3495, 0);
+    pyc.write("\r\n", 2, "latin1");
+    pyc.write("N", 16, "latin1");
+    await writeFixtureFiles(root, { "module.pyc": pyc });
+
+    expect(await probeOperations(root)).toContain("inspect_python_pyc");
+  });
+
   it("proposes native and plist probes for an application bundle without JavaScript", async () => {
     const root = await createTestTempDirectory("rea-artifact-bundle-");
     const bundle = join(root, "Fixture.app");
