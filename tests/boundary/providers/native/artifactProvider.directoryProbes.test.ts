@@ -6,6 +6,7 @@ import { createPackageWithOptions } from "@electron/asar";
 import { describe, expect, it } from "vitest";
 
 import { hermesBytecodeFixture } from "../../../fixtures/hermesBytecode.js";
+import { javaClassFile } from "../../../fixtures/javaClassFile.js";
 import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js";
 import { writeFixtureFiles } from "../../../support/workspace/writeFixtureFiles.js";
 import { createDirectAnalysis } from "../../../../src/composition/directAnalysis.js";
@@ -49,6 +50,13 @@ const probeOperations = async (path: string): Promise<string[]> =>
   (await nextProbes(path)).map(({ operation }) => operation);
 
 describe("directory inspection probes", () => {
+  it("proposes JVM member inspection for a directory class file", async () => {
+    const root = await createTestTempDirectory("rea-artifact-jvm-class-");
+    await writeFixtureFiles(root, { "Probe.class": javaClassFile() });
+
+    expect(await probeOperations(root)).toContain("inspect_jvm_members");
+  });
+
   it("proposes native and plist probes for an application bundle without JavaScript", async () => {
     const root = await createTestTempDirectory("rea-artifact-bundle-");
     const bundle = join(root, "Fixture.app");
