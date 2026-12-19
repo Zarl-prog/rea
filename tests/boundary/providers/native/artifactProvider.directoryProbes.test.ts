@@ -6,6 +6,7 @@ import { createPackageWithOptions } from "@electron/asar";
 import { describe, expect, it } from "vitest";
 
 import { hermesBytecodeFixture } from "../../../fixtures/hermesBytecode.js";
+import { debPackageFixture } from "../../../../src/deb/DebPackage.fixture.js";
 import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js";
 import { writeFixtureFiles } from "../../../support/workspace/writeFixtureFiles.js";
 import { createDirectAnalysis } from "../../../../src/composition/directAnalysis.js";
@@ -49,6 +50,13 @@ const probeOperations = async (path: string): Promise<string[]> =>
   (await nextProbes(path)).map(({ operation }) => operation);
 
 describe("directory inspection probes", () => {
+  it("proposes Debian package inspection for a directory deb member", async () => {
+    const root = await createTestTempDirectory("rea-artifact-deb-");
+    await writeFixtureFiles(root, { "hello.deb": debPackageFixture() });
+
+    expect(await probeOperations(root)).toContain("inspect_deb_package");
+  });
+
   it("proposes native and plist probes for an application bundle without JavaScript", async () => {
     const root = await createTestTempDirectory("rea-artifact-bundle-");
     const bundle = join(root, "Fixture.app");
