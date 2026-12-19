@@ -49,6 +49,15 @@ const probeOperations = async (path: string): Promise<string[]> =>
   (await nextProbes(path)).map(({ operation }) => operation);
 
 describe("directory inspection probes", () => {
+  it("proposes WASM inspection for a directory member", async () => {
+    const root = await createTestTempDirectory("rea-artifact-wasm-");
+    await writeFixtureFiles(root, {
+      "module.wasm": Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]),
+    });
+
+    expect(await probeOperations(root)).toContain("inspect_wasm_artifact");
+  });
+
   it("proposes native and plist probes for an application bundle without JavaScript", async () => {
     const root = await createTestTempDirectory("rea-artifact-bundle-");
     const bundle = join(root, "Fixture.app");

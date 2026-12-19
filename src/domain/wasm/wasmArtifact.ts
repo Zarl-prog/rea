@@ -14,6 +14,10 @@ export const WABT_ACCEPTED_RANGE = `>=${WABT_VERSION} <1.1.0`;
 export const WABT_RELEASE_LINE = `WABT ${WABT_ACCEPTED_RANGE} (verified with ${WABT_VERSION})`;
 const WABT_MINIMUM_PATCH = Number(WABT_VERSION.split(".")[2]);
 export const WABT_SOURCE_COMMIT = "ff0ef7e0009402740c805a9744c09b05be063e48";
+
+export const isWasmArtifactPath = (path: string): boolean =>
+  path.toLowerCase().endsWith(".wasm");
+
 const wabtReleaseBanner = z
   .string()
   .regex(/^1\.0\.\d+$/u)

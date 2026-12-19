@@ -41,6 +41,7 @@ import type { EspImageMetadata } from "./formatMetadata/firmwareMetadata.js";
 import { jsonValueSchema } from "./jsonValue.js";
 import { prefixedDigestSchema } from "./../domain/digests.js";
 import { nonEmptyTextSchema } from "./textSchemas.js";
+import { isWasmArtifactPath } from "./wasm/wasmArtifact.js";
 
 const evidenceIdSchema = prefixedDigestSchema("ev");
 const artifactIdSchema = prefixedDigestSchema("art");
@@ -751,7 +752,19 @@ const directoryProbes = (
   const members = DIRECTORY_MEMBER_FORMATS.filter((memberFormat) =>
     present.has(memberFormat),
   );
-  return uniqueOperations(members.flatMap(directoryMemberProbes));
+  const probes = members.flatMap(directoryMemberProbes);
+  if (
+    inventory.occurrences.some(({ logical_path }) =>
+      isWasmArtifactPath(logical_path),
+    )
+  )
+    probes.push({
+      operation: "inspect_wasm_artifact",
+      rationale:
+        "Extract a selected .wasm member with extract_artifact, then inspect it with inspect_wasm_artifact using the caller-supplied WABT tools.",
+      authority: "artifact-bytes",
+    });
+  return uniqueOperations(probes);
 };
 
 const directoryMemberProbes = (
