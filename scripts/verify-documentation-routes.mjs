@@ -40,11 +40,6 @@ const origin = "https://documentation.invalid";
 const checked = new Set();
 let internalTargets = 0;
 let sourceLinks = 0;
-for (const route of routes) {
-  const html = await readFile(resolve(output, route + ".html"), "utf8");
-  const edit = physicalEditSource(html, route);
-  assert.equal(basename(edit), basename(route) + ".md");
-}
 const htmlPages = [];
 const directories = [output];
 while (directories.length > 0) {
@@ -58,8 +53,8 @@ while (directories.length > 0) {
 }
 htmlPages.sort();
 const READ_CONCURRENCY = 32;
-/** @type {Map<string, string>} */
-const htmlByPath = new Map();
+/** @type {Map<string, Awaited<ReturnType<typeof readPublishedPage>>>} */
+const pages = new Map();
 let nextPageIndex = 0;
 await Promise.all(
   Array.from(
@@ -67,7 +62,7 @@ await Promise.all(
     async () => {
       while (nextPageIndex < htmlPages.length) {
         const page = htmlPages[nextPageIndex++];
-        htmlByPath.set(page, await readFile(page, "utf8"));
+        pages.set(page, await readPublishedPage(page));
       }
     },
   ),
@@ -77,20 +72,17 @@ for (const page of htmlPages) {
     .slice(output.length + 1)
     .split(sep)
     .join("/");
-  const html = htmlByPath.get(page);
-  assert.ok(html !== undefined, route + ": missing cached HTML page");
+  const references = pages.get(page);
+  assert.ok(references !== undefined, route + ": missing cached HTML page");
   if (route !== "404.html" && route !== "index.html") {
-    const source = physicalEditSource(html, route);
+    const source = physicalEditSource(references.links, route);
     assert.ok(
       (await stat(source)).isFile(),
       route + ": edit link source is missing",
     );
     sourceLinks++;
   }
-  for (const match of html.matchAll(
-    /<(?:a|img)\b[^>]*\b(?:href|src)="([^"]+)"/gu,
-  )) {
-    const destination = match[1].replaceAll("&amp;", "&");
+  for (const destination of references.links) {
     const url = new URL(destination, origin + "/rea/" + route);
     if (url.origin !== origin) continue;
     assert.ok(
@@ -108,30 +100,72 @@ for (const page of htmlPages) {
       physical.startsWith(output + sep),
       destination + ": published path escaped site output",
     );
-    const cachedTargetHtml = htmlByPath.get(physical);
-    if (cachedTargetHtml === undefined) {
+    const cachedTarget = pages.get(physical);
+    if (cachedTarget === undefined) {
+      const targetStat = await stat(physical).catch((cause) => {
+        if (cause?.code !== "ENOENT" && cause?.code !== "ENOTDIR") throw cause;
+      });
       assert.ok(
-        (await stat(physical)).isFile(),
+        targetStat?.isFile(),
         route + ": broken rendered target " + destination,
       );
     }
     if (url.hash && target.endsWith(".html")) {
       const fragment = decodeURIComponent(url.hash.slice(1));
-      const targetHtml = cachedTargetHtml ?? (await readFile(physical, "utf8"));
+      const targetPage = cachedTarget ?? (await readPublishedPage(physical));
       assert.ok(
-        targetHtml.includes('id="' + fragment + '"'),
+        targetPage.ids.has(fragment),
         route + ": missing rendered anchor " + destination,
       );
     }
     internalTargets++;
   }
 }
-function physicalEditSource(html, route) {
-  const edit = html.match(
-    /href="https:\/\/github\.com\/morluto\/rea\/edit\/main\/docs\/([^"]+)"/u,
+for (const route of routes) {
+  const path = resolve(output, route + ".html");
+  const references = pages.get(path) ?? (await readPublishedPage(path));
+  const edit = physicalEditSource(references.links, route);
+  assert.equal(basename(edit), basename(route) + ".md");
+}
+
+async function readPublishedPage(path) {
+  const html = await readFile(path, "utf8");
+  const { parse, defaultTreeAdapter } = await import("parse5");
+  const links = [];
+  const ids = new Set();
+  /** @type {import("parse5").DefaultTreeAdapterTypes.Node[]} */
+  const nodes = [parse(html)];
+  for (let node = nodes.pop(); node !== undefined; node = nodes.pop()) {
+    if (defaultTreeAdapter.isElementNode(node)) {
+      const id = node.attrs.find(({ name }) => name === "id");
+      if (id !== undefined) ids.add(id.value);
+      const attribute =
+        node.tagName === "a"
+          ? "href"
+          : node.tagName === "img"
+            ? "src"
+            : undefined;
+      const target = node.attrs.find(({ name }) => name === attribute);
+      if (target !== undefined) links.push(target.value);
+    }
+    if ("childNodes" in node) {
+      for (let index = node.childNodes.length - 1; index >= 0; index--)
+        nodes.push(node.childNodes[index]);
+    }
+  }
+  return { links, ids };
+}
+
+function physicalEditSource(links, route) {
+  const prefix = "https://github.com/morluto/rea/edit/main/docs/";
+  const edit = links.find(
+    (link) => link.startsWith(prefix) && link.length > prefix.length,
   );
   assert.ok(edit, route + ": missing physical-source edit link");
-  const source = resolve(documentation, decodeURIComponent(edit[1]));
+  const source = resolve(
+    documentation,
+    decodeURIComponent(edit.slice(prefix.length)),
+  );
   assert.ok(
     source.startsWith(documentation + sep),
     route + ": source escaped documentation root",
